@@ -1138,7 +1138,9 @@ function renderDeviceAudit(responses) {
 
     const description = document.createElement("p");
     description.textContent =
-      "Código aleatorio guardado en el navegador para ayudar a detectar participaciones repetidas. " 
+      "Código aleatorio guardado en el navegador para ayudar a detectar participaciones repetidas. " +
+      "No identifica por sí solo a una persona ni garantiza reconocer el mismo equipo si cambia de navegador o se borra el almacenamiento.";
+    description.style.cssText =
       "margin:0 0 15px;color:#64748b;font-size:12px;line-height:1.5;";
 
     const stats = document.createElement("div");
