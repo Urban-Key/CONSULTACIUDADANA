@@ -235,7 +235,8 @@ async function getAllResponses() {
         pregunta_3,
         pregunta_4,
         pregunta_5,
-        pregunta_6
+        pregunta_6,
+        device_id
       `)
       .order("fecha_respuesta", { ascending: false })
       .range(from, from + pageSize - 1);
@@ -1119,6 +1120,194 @@ if (exportPdfBtn) {
   exportPdfBtn.addEventListener("click", exportPdf);
 }
 
+// AUDITORÍA DE IDENTIFICADORES ANÓNIMOS DE NAVEGADOR
+
+function renderDeviceAudit(responses) {
+  let section = document.getElementById("deviceAuditSection");
+
+  if (!section) {
+    section = document.createElement("section");
+    section.id = "deviceAuditSection";
+    section.style.cssText =
+      "background:#fff;border-radius:13px;padding:18px;margin:0 0 22px;" +
+      "box-shadow:0 3px 15px #17243b0c;min-width:0;";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Auditoría de dispositivos";
+    heading.style.cssText = "margin:0 0 6px;font-size:17px;color:#20324f;";
+
+    const description = document.createElement("p");
+    description.textContent =
+      "Código aleatorio guardado en el navegador para ayudar a detectar participaciones repetidas. " +
+      "No identifica por sí solo a una persona ni garantiza reconocer el mismo equipo si cambia de navegador o se borra el almacenamiento.";
+    description.style.cssText =
+      "margin:0 0 15px;color:#64748b;font-size:12px;line-height:1.5;";
+
+    const stats = document.createElement("div");
+    stats.id = "deviceAuditStats";
+    stats.style.cssText =
+      "display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin-bottom:16px;";
+
+    const details = document.createElement("div");
+    details.id = "deviceAuditDetails";
+
+    section.append(heading, description, stats, details);
+
+    const status = document.getElementById("lastUpdate");
+    const charts = document.querySelector(".charts-grid");
+    if (status && status.parentNode) {
+      status.parentNode.insertBefore(section, charts || status.nextSibling);
+    }
+  }
+
+  const validRows = responses.filter(row =>
+    typeof row.device_id === "string" && row.device_id.trim() !== ""
+  );
+  const missingCount = responses.length - validRows.length;
+  const counts = new Map();
+
+  validRows.forEach(row => {
+    const id = row.device_id.trim();
+    counts.set(id, (counts.get(id) || 0) + 1);
+  });
+
+  const repeated = [...counts.entries()]
+    .filter(([, count]) => count > 1)
+    .sort((a, b) => b[1] - a[1]);
+
+  const stats = document.getElementById("deviceAuditStats");
+  stats.replaceChildren();
+
+  const statItems = [
+    ["Registros con ID", validRows.length],
+    ["Registros antiguos sin ID", missingCount],
+    ["IDs repetidos", repeated.length]
+  ];
+
+  statItems.forEach(([label, value]) => {
+    const card = document.createElement("div");
+    card.style.cssText =
+      "background:#f2f5fa;border-radius:10px;padding:13px;min-width:0;";
+    const caption = document.createElement("div");
+    caption.textContent = label;
+    caption.style.cssText = "font-size:12px;color:#64748b;";
+    const number = document.createElement("strong");
+    number.textContent = Number(value).toLocaleString("es-CO");
+    number.style.cssText =
+      "display:block;margin-top:6px;font-size:23px;color:#20324f;overflow-wrap:anywhere;";
+    card.append(caption, number);
+    stats.appendChild(card);
+  });
+
+  const details = document.getElementById("deviceAuditDetails");
+  details.replaceChildren();
+
+  const duplicateTitle = document.createElement("h4");
+  duplicateTitle.textContent = "Identificadores repetidos";
+  duplicateTitle.style.cssText = "margin:12px 0 8px;font-size:14px;color:#334155;";
+  details.appendChild(duplicateTitle);
+
+  if (repeated.length === 0) {
+    const none = document.createElement("p");
+    none.textContent = "No se encontraron identificadores repetidos.";
+    none.style.cssText = "margin:0;color:#16805f;font-size:12px;";
+    details.appendChild(none);
+  } else {
+    const duplicateTable = document.createElement("div");
+    duplicateTable.style.cssText = "width:100%;overflow-x:auto;";
+    const table = document.createElement("table");
+    table.style.cssText =
+      "width:100%;border-collapse:collapse;font-size:12px;text-align:left;";
+    const thead = document.createElement("thead");
+    const header = document.createElement("tr");
+
+    ["ID de navegador", "Registros"].forEach(label => {
+      const th = document.createElement("th");
+      th.textContent = label;
+      th.style.cssText =
+        "padding:9px;background:#f0f4fa;color:#475569;border-bottom:1px solid #e7edf5;";
+      header.appendChild(th);
+    });
+
+    thead.appendChild(header);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    repeated.forEach(([id, count]) => {
+      const row = document.createElement("tr");
+      const idCell = document.createElement("td");
+      idCell.textContent = id;
+      idCell.style.cssText =
+        "padding:9px;border-bottom:1px solid #e7edf5;overflow-wrap:anywhere;";
+      const countCell = document.createElement("td");
+      countCell.textContent = String(count);
+      countCell.style.cssText = "padding:9px;border-bottom:1px solid #e7edf5;";
+      row.append(idCell, countCell);
+      tbody.appendChild(row);
+    });
+
+    table.appendChild(tbody);
+    duplicateTable.appendChild(table);
+    details.appendChild(duplicateTable);
+  }
+
+  const recentTitle = document.createElement("h4");
+  recentTitle.textContent = "Últimos 30 registros con identificador";
+  recentTitle.style.cssText = "margin:18px 0 8px;font-size:14px;color:#334155;";
+  details.appendChild(recentTitle);
+
+  const recentRows = validRows.slice(0, 30);
+  if (recentRows.length === 0) {
+    const none = document.createElement("p");
+    none.textContent =
+      "Todavía no hay registros con ID. Los registros anteriores a la activación aparecen como antiguos sin ID.";
+    none.style.cssText = "margin:0;color:#64748b;font-size:12px;line-height:1.5;";
+    details.appendChild(none);
+  } else {
+    const recentWrap = document.createElement("div");
+    recentWrap.style.cssText = "width:100%;overflow-x:auto;";
+    const table = document.createElement("table");
+    table.style.cssText =
+      "width:100%;border-collapse:collapse;font-size:12px;text-align:left;";
+    const thead = document.createElement("thead");
+    const header = document.createElement("tr");
+
+    ["Fecha", "ID de navegador"].forEach(label => {
+      const th = document.createElement("th");
+      th.textContent = label;
+      th.style.cssText =
+        "padding:9px;background:#f0f4fa;color:#475569;border-bottom:1px solid #e7edf5;";
+      header.appendChild(th);
+    });
+
+    thead.appendChild(header);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    recentRows.forEach(item => {
+      const row = document.createElement("tr");
+      const dateCell = document.createElement("td");
+      const date = item.fecha_respuesta ? new Date(item.fecha_respuesta) : null;
+      dateCell.textContent =
+        date && !Number.isNaN(date.getTime())
+          ? date.toLocaleString("es-CO")
+          : "Sin fecha";
+      dateCell.style.cssText =
+        "padding:9px;border-bottom:1px solid #e7edf5;white-space:nowrap;";
+      const idCell = document.createElement("td");
+      idCell.textContent = item.device_id;
+      idCell.style.cssText =
+        "padding:9px;border-bottom:1px solid #e7edf5;overflow-wrap:anywhere;";
+      row.append(dateCell, idCell);
+      tbody.appendChild(row);
+    });
+
+    table.appendChild(tbody);
+    recentWrap.appendChild(table);
+    details.appendChild(recentWrap);
+  }
+}
+
 // CARGAR ESTADÍSTICAS DEL PANEL
 
 async function loadDashboard() {
@@ -1135,6 +1324,7 @@ async function loadDashboard() {
     const responses = await getAllResponses();
 
     latestResponses = responses;
+    renderDeviceAudit(responses);
 
     totalElement.textContent =
       responses.length.toLocaleString("es-CO");
