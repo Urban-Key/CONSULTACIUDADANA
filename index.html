@@ -502,6 +502,34 @@
 
 <script>
   const PARTICIPATION_KEY = "consulta_ciudadana_participacion_2026";
+  const DEVICE_ID_KEY = "consulta_ciudadana_device_id_v1";
+
+  // Código aleatorio anónimo, persistente en este navegador.
+  function getOrCreateDeviceId() {
+    try {
+      let deviceId = localStorage.getItem(DEVICE_ID_KEY);
+
+      if (!deviceId) {
+        if (!window.crypto || !window.crypto.getRandomValues) {
+          throw new Error("No se pueden generar identificadores seguros en este navegador.");
+        }
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        deviceId = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+        localStorage.setItem(DEVICE_ID_KEY, deviceId);
+      }
+
+      if (!/^[a-f0-9]{32}$/.test(deviceId)) {
+        throw new Error("El identificador local no es válido.");
+      }
+      return deviceId;
+    } catch (error) {
+      console.error("Error con el identificador del dispositivo:", error);
+      return null;
+    }
+  }
+
+  const DEVICE_ID = getOrCreateDeviceId();
 
   // Vigencia oficial: hora de Venezuela (UTC-4), guardada en UTC.
   const SURVEY_START_UTC = Date.parse("2026-12-21T04:00:00Z");
@@ -747,6 +775,14 @@
   function showPresentation() {
     if (!ensureSurveyIsOpen()) return;
 
+    if (!DEVICE_ID) {
+      alert(
+        "Este navegador no permite guardar el identificador anónimo necesario " +
+        "para participar. Activa el almacenamiento del navegador e inténtalo nuevamente."
+      );
+      return;
+    }
+
     hideAllSections();
 
     if (hasParticipated()) {
@@ -892,6 +928,7 @@
       const { error } = await supabaseClient
         .from("respuestas")
         .insert({
+          device_id: DEVICE_ID,
           pregunta_1: answers[0],
           pregunta_2: answers[1],
           pregunta_3: answers[2],
@@ -916,6 +953,17 @@
 
     } catch (error) {
       console.error("Error al guardar respuestas:", error);
+
+      const duplicateDevice =
+        error.code === "23505" ||
+        /respuestas_device_id_unique_idx|duplicate key|unique constraint/i.test(error.message || "");
+
+      if (duplicateDevice) {
+        hideAllSections();
+        alreadyParticipated.hidden = false;
+        window.scrollTo(0, 0);
+        return;
+      }
 
       alert(
         "No se pudieron guardar las respuestas.\n\n" +
